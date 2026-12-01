@@ -27,13 +27,13 @@ class CommentCollector:
             analysis = self.analyze_comment(
                 comment.get("message", "")
             )
-
+            author_data = comment.get("from") or {}
             comments.append({
                 "comment_id": comment.get("id"),
                 "post_id": post_id,
                 "message": comment.get("message", ""),
                 "created_time": comment.get("created_time"),
-                "author": comment.get("from", {}).get("name"),
+                "author": author_data.get("name"),
                 "is_suspicious": analysis["is_suspicious"],
                 "suspicious_reasons": analysis["reasons"],
                 "urls": analysis["urls"],

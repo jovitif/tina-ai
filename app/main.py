@@ -1,5 +1,6 @@
 
-from app.collectors.comment_collector import CommentCollector
+from datetime import datetime, timezone
+
 from app.config import (
     META_ACCESS_TOKEN,
     META_PAGE_ID,
@@ -8,6 +9,9 @@ from app.config import (
 
 from app.integrations.meta_client import MetaClient
 from app.collectors.page_collector import PageCollector
+from app.collectors.comment_collector import CommentCollector
+from app.storage.json_repository import JsonRepository
+
 
 def main():
     client = MetaClient(
@@ -16,75 +20,66 @@ def main():
     )
 
     collector = PageCollector(client, META_PAGE_ID)
+    comment_collector = CommentCollector(client)
 
+    # 1. Coleta das publicações
     posts = collector.collect_posts(
         page_size=10,
         max_posts=50
     )
 
-    print(f"\nTotal de publicações coletadas: {len(posts)}")
+    print(f"\nTotal de publicações: {len(posts)}")
 
-    for post in posts:
-        print(
-            f"{post['created_time']} | "
-            f"{post['post_type']} | "
-            f"Compartilhamentos: {post['shares_count']} | "
-            f"ID: {post['post_id']}"
-        )
-
-    print("\n========== MÉTRICAS INDIVIDUAIS ==========")
-
-    for post in posts[:3]:
-        insights = collector.collect_post_insights(
-            post["post_id"]
-        )
-
-        print(f"\nPublicação: {post['post_id']}")
-        print(
-            "Visualizações:",
-            insights.get("post_media_view", "N/D")
-        )
-        print(
-            "Visualizadores únicos:",
-            insights.get("post_total_media_view_unique", "N/D")
-        )
-        engagement = collector.collect_post_engagement(
-            post["post_id"]
-        )
-
-        print("Reações:", engagement["reactions"])
-        print("Comentários:", engagement["comments"])
-
-    print("\n========== RELATÓRIO DE PUBLICAÇÕES ==========")
+    # 2. Enriquecimento das três primeiras publicações
+    enriched_posts = []
 
     for post in posts[:3]:
         details = collector.collect_post_details(post)
 
-        print(f"\nID: {details['post_id']}")
-        print(f"Tipo: {details['post_type']}")
-        print(f"Visualizações: {details['views']}")
-        print(f"Visualizadores únicos: {details['unique_viewers']}")
-        print(f"Reações: {details['reactions']}")
-        print(f"Comentários: {details['comments']}")
-        print(f"Compartilhamentos: {details['shares_count']}")
-    comment_collector = CommentCollector(client)
-    print("\n========== COMENTÁRIOS ==========")
-
-    comments = comment_collector.collect_comments(
-        posts[0]["post_id"]
-    )
-
-    for comment in comments:
-        print(f"\nComentário: {comment['message']}")
-        print(f"Data: {comment['created_time']}")
-        print(f"Autor: {comment['author']}")
-
-        print(
-            "Potencialmente suspeito:",
-            "SIM" if comment["is_suspicious"] else "NÃO"
+        comments = comment_collector.collect_comments(
+            post["post_id"]
         )
 
-        print("Motivos:", comment["suspicious_reasons"])
-        print("Links:", comment["urls"])
+        details["comments_data"] = comments
+
+        enriched_posts.append(details)
+
+    # 3. Exibição do relatório
+    print("\n========== RELATÓRIO ==========")
+
+    for post in enriched_posts:
+        print(f"\nID: {post['post_id']}")
+        print(f"Tipo: {post['post_type']}")
+        print(f"Visualizações: {post['views']}")
+        print(f"Visualizadores únicos: {post['unique_viewers']}")
+        print(f"Reações: {post['reactions']}")
+        print(f"Comentários: {post['comments']}")
+        print(f"Compartilhamentos: {post['shares_count']}")
+
+    # 4. Persistência dos dados
+    repository = JsonRepository("data/posts.json")
+
+    data = {
+        "page_id": META_PAGE_ID,
+        "collected_at": datetime.now(
+            timezone.utc
+        ).isoformat(),
+        "posts": enriched_posts
+    }
+
+    repository.save(data)
+
+    print("\nDados salvos em data/posts.json")
+
+    # 5. Teste de leitura
+    saved_data = repository.load()
+
+    if saved_data:
+        print(
+            "Publicações recuperadas:",
+            len(saved_data["posts"])
+        )
+
+
 if __name__ == "__main__":
     main()
