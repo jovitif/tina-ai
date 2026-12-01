@@ -1,6 +1,4 @@
 
-from datetime import datetime, timezone
-
 from app.config import (
     META_ACCESS_TOKEN,
     META_PAGE_ID,
@@ -11,43 +9,43 @@ from app.integrations.meta_client import MetaClient
 from app.collectors.page_collector import PageCollector
 from app.collectors.comment_collector import CommentCollector
 from app.storage.json_repository import JsonRepository
+from app.services.collection_service import CollectionService
 
 
 def main():
+    # 1. Instanciação das dependências
     client = MetaClient(
         access_token=META_ACCESS_TOKEN,
         api_version=META_API_VERSION,
     )
 
-    collector = PageCollector(client, META_PAGE_ID)
+    page_collector = PageCollector(client, META_PAGE_ID)
     comment_collector = CommentCollector(client)
 
-    # 1. Coleta das publicações
-    posts = collector.collect_posts(
-        page_size=10,
-        max_posts=50
+    repository = JsonRepository("data/posts.json")
+
+    # 2. Instanciação do serviço
+    collection_service = CollectionService(
+        page_collector=page_collector,
+        comment_collector=comment_collector,
+        repository=repository,
+        page_id=META_PAGE_ID
     )
 
-    print(f"\nTotal de publicações: {len(posts)}")
+    # 3. Execução da coleta
+    data = collection_service.collect_page_data(
+        page_size=10,
+        max_posts=50,
+        details_limit=3
+    )
 
-    # 2. Enriquecimento das três primeiras publicações
-    enriched_posts = []
+    print(f"\nTotal de publicações encontradas: {data['total_posts']}")
+    print(f"Publicações enriquecidas: {len(data['posts'])}")
 
-    for post in posts[:3]:
-        details = collector.collect_post_details(post)
-
-        comments = comment_collector.collect_comments(
-            post["post_id"]
-        )
-
-        details["comments_data"] = comments
-
-        enriched_posts.append(details)
-
-    # 3. Exibição do relatório
+    # 4. Exibição do relatório
     print("\n========== RELATÓRIO ==========")
 
-    for post in enriched_posts:
+    for post in data["posts"]:
         print(f"\nID: {post['post_id']}")
         print(f"Tipo: {post['post_type']}")
         print(f"Visualizações: {post['views']}")
@@ -55,23 +53,11 @@ def main():
         print(f"Reações: {post['reactions']}")
         print(f"Comentários: {post['comments']}")
         print(f"Compartilhamentos: {post['shares_count']}")
+        print(f"Comentários coletados: {len(post['comments_data'])}")
 
-    # 4. Persistência dos dados
-    repository = JsonRepository("data/posts.json")
-
-    data = {
-        "page_id": META_PAGE_ID,
-        "collected_at": datetime.now(
-            timezone.utc
-        ).isoformat(),
-        "posts": enriched_posts
-    }
-
-    repository.save(data)
-
+    # 5. Confirmação da persistência
     print("\nDados salvos em data/posts.json")
 
-    # 5. Teste de leitura
     saved_data = repository.load()
 
     if saved_data:
