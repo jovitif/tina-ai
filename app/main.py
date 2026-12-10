@@ -9,6 +9,7 @@ from app.integrations.meta_client import MetaClient
 from app.collectors.page_collector import PageCollector
 from app.collectors.comment_collector import CommentCollector
 from app.storage.json_repository import JsonRepository
+from app.storage.json_history_repository import JsonHistoryRepository
 from app.services.collection_service import CollectionService
 
 
@@ -23,23 +24,26 @@ def main():
     comment_collector = CommentCollector(client)
 
     repository = JsonRepository("data/posts.json")
+    history_repository = JsonHistoryRepository("data/collections.json")
 
     # 2. Instanciação do serviço
     collection_service = CollectionService(
         page_collector=page_collector,
         comment_collector=comment_collector,
         repository=repository,
-        page_id=META_PAGE_ID
+        history_repository=history_repository,
+        page_id=META_PAGE_ID,
     )
 
     # 3. Execução da coleta
     data = collection_service.collect_page_data(
         page_size=10,
         max_posts=50,
-        details_limit=3
+        details_limit=3,
     )
 
-    print(f"\nTotal de publicações encontradas: {data['total_posts']}")
+    print(f"\nID da coleta: {data['collection_id']}")
+    print(f"Total de publicações encontradas: {data['total_posts']}")
     print(f"Publicações enriquecidas: {len(data['posts'])}")
 
     # 4. Exibição do relatório
@@ -56,16 +60,47 @@ def main():
         print(f"Comentários coletados: {len(post['comments_data'])}")
 
     # 5. Confirmação da persistência
-    print("\nDados salvos em data/posts.json")
+    print("\n========== PERSISTÊNCIA ==========")
 
     saved_data = repository.load()
 
     if saved_data:
+        print("Snapshot salvo em: data/posts.json")
+        print("Publicações recuperadas:", len(saved_data["posts"]))
+
+    saved_history = history_repository.load()
+
+    if saved_history:
+        print("Histórico salvo em: data/collections.json")
+        print("Total de coletas:", len(saved_history["collections"]))
+
+    import json
+
+    with open("data/collections.json", encoding="utf-8") as f:
+        history = json.load(f)
+
+    with open("data/posts.json", encoding="utf-8") as f:
+        latest = json.load(f)
+
+    print("COLETAS NO HISTÓRICO:", len(history["collections"]))
+
+    for collection in history["collections"]:
         print(
-            "Publicações recuperadas:",
-            len(saved_data["posts"])
+            collection["collection_id"],
+            collection["collected_at"],
+            "Posts:", collection["total_posts"],
+            "Enriquecidos:", len(collection["posts"])
         )
 
+    print("\nSNAPSHOT MAIS RECENTE:")
+    print("ID:", latest["collection_id"])
+    print("Posts:", latest["total_posts"])
+    print("Enriquecidos:", len(latest["posts"]))
+
+    print(
+        "\nSnapshot corresponde à última coleta:",
+        latest["collection_id"] == history["collections"][-1]["collection_id"]
+    )
 
 if __name__ == "__main__":
     main()

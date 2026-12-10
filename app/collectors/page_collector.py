@@ -124,6 +124,7 @@ class PageCollector:
             "media": media_items,
         }
 
+
     def collect_post_insights(self, post_id: str) -> dict:
         response = self.client.get(
             f"{post_id}/insights",
@@ -139,11 +140,15 @@ class PageCollector:
         metrics = {}
 
         for item in response.get("data", []):
+            name = item.get("name")
             values = item.get("values", [])
 
-            metrics[item["name"]] = (
-                values[0].get("value", 0)
-                if values else 0
+            if not name:
+                continue
+
+            metrics[name] = (
+                values[0].get("value")
+                if values else None
             )
 
         return metrics
@@ -169,6 +174,7 @@ class PageCollector:
             ).get("summary", {}).get("total_count", 0)
         }
 
+
     def collect_post_details(self, post: dict) -> dict:
         post_id = post["post_id"]
 
@@ -177,9 +183,9 @@ class PageCollector:
 
         return {
             **post,
-            "views": insights.get("post_media_view", 0),
+            "views": insights.get("post_media_view"),
             "unique_viewers": insights.get(
-                "post_total_media_view_unique", 0
+                "post_total_media_view_unique"
             ),
             "reactions": engagement["reactions"],
             "comments": engagement["comments"],

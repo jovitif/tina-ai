@@ -327,3 +327,74 @@ def test_collect_posts_propagates_api_error(collector, client):
         collector.collect_posts()
 
     client.get.assert_called_once()
+
+
+def test_collect_post_insights_returns_none_for_missing_metrics(
+    collector,
+    client
+):
+    client.get.return_value = {
+        "data": [
+            {
+                "name": "post_media_view",
+                "values": [{"value": 1500}]
+            }
+        ]
+    }
+
+    result = collector.collect_post_insights("post_123")
+
+    assert result["post_media_view"] == 1500
+    assert "post_total_media_view_unique" not in result
+
+
+def test_collect_post_insights_returns_none_for_empty_values(
+    collector,
+    client
+):
+    client.get.return_value = {
+        "data": [
+            {
+                "name": "post_media_view",
+                "values": []
+            }
+        ]
+    }
+
+    result = collector.collect_post_insights("post_123")
+
+    assert result["post_media_view"] is None
+
+
+def test_collect_post_details_preserves_unavailable_metrics(
+    collector,
+    client
+):
+    client.get.side_effect = [
+        {
+            "data": [
+                {
+                    "name": "post_media_view",
+                    "values": []
+                }
+            ]
+        },
+        {
+            "reactions": {
+                "summary": {"total_count": 10}
+            },
+            "comments": {
+                "summary": {"total_count": 5}
+            }
+        }
+    ]
+
+    result = collector.collect_post_details({
+        "post_id": "post_123",
+        "post_type": "video"
+    })
+
+    assert result["views"] is None
+    assert result["unique_viewers"] is None
+    assert result["reactions"] == 10
+    assert result["comments"] == 5

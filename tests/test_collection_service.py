@@ -145,3 +145,76 @@ def test_collect_page_data_preserves_collection_timestamp(service):
     timestamp = datetime.fromisoformat(result["collected_at"])
 
     assert timestamp.tzinfo is not None
+
+def test_collect_page_data_generates_collection_id(service):
+    result = service.collect_page_data()
+
+    assert result["collection_id"]
+    assert isinstance(result["collection_id"], str)
+
+
+def test_collect_page_data_saves_history(
+    page_collector,
+    comment_collector,
+    repository
+):
+    history_repository = Mock()
+
+    service = CollectionService(
+        page_collector=page_collector,
+        comment_collector=comment_collector,
+        repository=repository,
+        history_repository=history_repository,
+        page_id="page_123"
+    )
+
+    result = service.collect_page_data()
+
+    history_repository.append.assert_called_once_with(result)
+    repository.save.assert_called_once_with(result)
+
+
+def test_collect_page_data_saves_history_before_latest_snapshot(
+    page_collector,
+    comment_collector,
+    repository
+):
+    history_repository = Mock()
+    calls = []
+
+    history_repository.append.side_effect = lambda data: calls.append("history")
+    repository.save.side_effect = lambda data: calls.append("latest")
+
+    service = CollectionService(
+        page_collector=page_collector,
+        comment_collector=comment_collector,
+        repository=repository,
+        history_repository=history_repository,
+        page_id="page_123"
+    )
+
+    service.collect_page_data()
+
+    assert calls == ["history", "latest"]
+
+
+def test_collect_page_data_does_not_save_latest_if_history_fails(
+    page_collector,
+    comment_collector,
+    repository
+):
+    history_repository = Mock()
+    history_repository.append.side_effect = OSError("History write failed")
+
+    service = CollectionService(
+        page_collector=page_collector,
+        comment_collector=comment_collector,
+        repository=repository,
+        history_repository=history_repository,
+        page_id="page_123"
+    )
+
+    with pytest.raises(OSError, match="History write failed"):
+        service.collect_page_data()
+
+    repository.save.assert_not_called()

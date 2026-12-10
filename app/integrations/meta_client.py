@@ -1,6 +1,4 @@
 
-# app/integrations/meta_client.py
-
 import requests
 
 from requests.adapters import HTTPAdapter
@@ -8,7 +6,7 @@ from urllib3.util.retry import Retry
 
 
 class MetaAPIError(Exception):
-    """Erro retornado pela Meta Graph API."""
+    """Erro retornado pela Meta Graph API ou na comunicação com ela."""
 
 
 class MetaClient:
@@ -32,24 +30,47 @@ class MetaClient:
         adapter = HTTPAdapter(max_retries=retry)
         self.session.mount("https://", adapter)
 
-    def get(self, endpoint: str, params: dict | None = None):
+    def get(
+        self,
+        endpoint: str,
+        params: dict | None = None
+    ) -> dict:
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
 
-        response = self.session.get(
-            url,
-            params=params,
-            timeout=30
-        )
+        try:
+            response = self.session.get(
+                url,
+                params=params,
+                timeout=30
+            )
+        except requests.RequestException as exc:
+            raise MetaAPIError(
+                f"Falha na comunicação com a Meta API: {exc}"
+            ) from exc
 
         try:
             data = response.json()
-        except ValueError:
-            response.raise_for_status()
-            raise MetaAPIError("Resposta inválida da Meta API.")
+        except ValueError as exc:
+            raise MetaAPIError(
+                "Resposta inválida da Meta API."
+            ) from exc
+
+        if not isinstance(data, dict):
+            raise MetaAPIError(
+                "Formato de resposta inesperado da Meta API."
+            )
 
         if response.status_code >= 400 or "error" in data:
-            error = data.get("error", {})
-            message = error.get("message", "Erro desconhecido")
+            error = data.get("error") or {}
+
+            if isinstance(error, dict):
+                message = error.get(
+                    "message",
+                    "Erro desconhecido da Meta API."
+                )
+            else:
+                message = "Erro desconhecido da Meta API."
+
             raise MetaAPIError(message)
 
         return data

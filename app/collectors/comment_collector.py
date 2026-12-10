@@ -1,6 +1,7 @@
+
 from app.integrations.meta_client import MetaClient
 import re
-from urllib.parse import urlparse
+
 
 class CommentCollector:
 
@@ -10,34 +11,72 @@ class CommentCollector:
     def collect_comments(
         self,
         post_id: str,
-        limit: int = 50
+        limit: int = 50,
+        max_comments: int | None = None
     ) -> list[dict]:
 
-        response = self.client.get(
-            f"{post_id}/comments",
-            params={
+        if limit < 1:
+            raise ValueError("limit deve ser maior que zero.")
+
+        if max_comments is not None and max_comments < 1:
+            raise ValueError("max_comments deve ser maior que zero.")
+
+        comments = []
+        after = None
+        seen_cursors = set()
+
+        while True:
+            params = {
                 "fields": "id,message,created_time,from",
                 "limit": limit
             }
-        )
 
-        comments = []
+            if after:
+                params["after"] = after
 
-        for comment in response.get("data", []):
-            analysis = self.analyze_comment(
-                comment.get("message", "")
+            response = self.client.get(
+                f"{post_id}/comments",
+                params=params
             )
-            author_data = comment.get("from") or {}
-            comments.append({
-                "comment_id": comment.get("id"),
-                "post_id": post_id,
-                "message": comment.get("message", ""),
-                "created_time": comment.get("created_time"),
-                "author": author_data.get("name"),
-                "is_suspicious": analysis["is_suspicious"],
-                "suspicious_reasons": analysis["reasons"],
-                "urls": analysis["urls"],
-            })
+
+            batch = response.get("data", [])
+
+            for comment in batch:
+                analysis = self.analyze_comment(
+                    comment.get("message", "")
+                )
+
+                author_data = comment.get("from") or {}
+
+                comments.append({
+                    "comment_id": comment.get("id"),
+                    "post_id": post_id,
+                    "message": comment.get("message", ""),
+                    "created_time": comment.get("created_time"),
+                    "author": author_data.get("name"),
+                    "is_suspicious": analysis["is_suspicious"],
+                    "suspicious_reasons": analysis["reasons"],
+                    "urls": analysis["urls"],
+                })
+
+                if (
+                    max_comments is not None
+                    and len(comments) >= max_comments
+                ):
+                    return comments
+
+            paging = response.get("paging", {})
+            next_cursor = paging.get("cursors", {}).get("after")
+
+            if not batch or not next_cursor:
+                break
+
+            if next_cursor in seen_cursors:
+                break
+
+            seen_cursors.add(next_cursor)
+            after = next_cursor
+
         return comments
 
     @staticmethod

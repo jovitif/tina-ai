@@ -1,7 +1,7 @@
 
 import pytest
 from unittest.mock import Mock, patch
-
+import requests
 from app.integrations.meta_client import MetaClient, MetaAPIError
 
 
@@ -89,6 +89,57 @@ def test_raises_error_for_meta_api_error(client):
 def test_raises_error_for_invalid_json(client):
     response = Mock()
     response.status_code = 200
+    response.json.side_effect = ValueError("Invalid JSON")
+
+    client.session.get = Mock(return_value=response)
+
+    with pytest.raises(
+        MetaAPIError,
+        match="Resposta inválida"
+    ):
+        client.get("me/posts")
+
+
+def test_rejects_json_list_response(client):
+    response = Mock()
+    response.status_code = 200
+    response.json.return_value = []
+
+    client.session.get = Mock(return_value=response)
+
+    with pytest.raises(
+        MetaAPIError,
+        match="Formato de resposta inesperado"
+    ):
+        client.get("me/posts")
+
+
+def test_converts_connection_error(client):
+    client.session.get = Mock(
+        side_effect=requests.ConnectionError("Connection failed")
+    )
+
+    with pytest.raises(
+        MetaAPIError,
+        match="Falha na comunicação"
+    ):
+        client.get("me/posts")
+
+
+def test_converts_timeout_error(client):
+    client.session.get = Mock(
+        side_effect=requests.Timeout("Request timed out")
+    )
+
+    with pytest.raises(
+        MetaAPIError,
+        match="Falha na comunicação"
+    ):
+        client.get("me/posts")
+
+def test_handles_http_error_with_invalid_json(client):
+    response = Mock()
+    response.status_code = 500
     response.json.side_effect = ValueError("Invalid JSON")
 
     client.session.get = Mock(return_value=response)
