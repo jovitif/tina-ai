@@ -11,6 +11,8 @@ from app.collectors.comment_collector import CommentCollector
 from app.storage.json_repository import JsonRepository
 from app.storage.json_history_repository import JsonHistoryRepository
 from app.services.collection_service import CollectionService
+from app.services.spam_report_service import SpamReportService
+from app.services.engagement_analyzer import EngagementAnalyzer
 
 
 def main():
@@ -101,6 +103,15 @@ def main():
         "\nSnapshot corresponde à última coleta:",
         latest["collection_id"] == history["collections"][-1]["collection_id"]
     )
+
+    # 6. Relatório de spam
+    spam_report = SpamReportService(data["posts"])
+    print(spam_report.format_report())
+
+    # 7. Análise de engajamento por tipo de conteúdo
+    engagement_analyzer = EngagementAnalyzer(data["posts"])
+    print(engagement_analyzer.format_report())
+
 
 if __name__ == "__main__":
     main()
